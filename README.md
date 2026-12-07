@@ -1,4 +1,4 @@
-# Herbanário
+# Rega-me!
 
 Aplicação web para acompanhar uma coleção de plantas, regas e cuidados.
 

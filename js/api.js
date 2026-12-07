@@ -499,8 +499,8 @@
 
     // Junta (não apaga) o conteúdo do ficheiro ao que já existe. Ignora entradas inválidas.
     function importarDados(email, dados) {
-        if (!dados || dados.app !== 'herbanario' || !Array.isArray(dados.plantas)) {
-            throw new Error('Este ficheiro não é uma cópia de segurança do Herbanário.');
+        if (!dados || dados.app !== 'herbanario' && dados.app !== 'rega-me' || !Array.isArray(dados.plantas)) {
+            throw new Error('Este ficheiro não é uma cópia de segurança do Rega-me!');
         }
         const texto = (v, max) => String(v == null ? '' : v).slice(0, max);
         const lista = getColecao(email);

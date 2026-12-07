@@ -125,7 +125,7 @@
 
     function abrirAuth(modo) {
         const r = modo === 'register';
-        painel(`<div class="auth-banner">${FOLHAS}<span class="auth-marca">Herbanário</span>
+        painel(`<div class="auth-banner">${FOLHAS}<span class="auth-marca">Rega-me!</span>
             <p>${r ? 'Cria a tua conta e começa o teu jardim.' : 'As tuas plantas, sempre regadas a horas.'}</p></div>
         <div class="auth-corpo">
         <div class="chips auth-switch"><button type="button" class="chip ${r ? '' : 'on'}" onclick="alternarAuth('login')">Entrar</button><button type="button" class="chip ${r ? 'on' : ''}" onclick="alternarAuth('register')">Registar</button></div>
@@ -307,7 +307,7 @@
         const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.href = url; a.download = `herbanario-copia-${new Date().toISOString().slice(0, 10)}.json`;
+        a.href = url; a.download = `rega-me-copia-${new Date().toISOString().slice(0, 10)}.json`;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         mostrarToast('Cópia guardada');
@@ -384,7 +384,7 @@
         contexto.fillRect(0, 0, largura, topo);
         contexto.fillStyle = '#ffffff';
         contexto.font = 'bold 28px Arial';
-        contexto.fillText('HERBANÁRIO  /  GUIA DE CUIDADOS', 56, 70);
+        contexto.fillText('REGA-ME!  /  GUIA DE CUIDADOS', 56, 70);
         contexto.font = 'bold 48px Georgia';
         contexto.fillText('As minhas plantas', 56, 139);
         contexto.font = '24px Arial';

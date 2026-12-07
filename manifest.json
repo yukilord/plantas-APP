@@ -1,6 +1,6 @@
 {
-  "name": "Herbanário - Gestão de Plantas",
-  "short_name": "Herbanário",
+  "name": "Rega-me! - Gestão de Plantas",
+  "short_name": "Rega-me!",
   "description": "Aplicação digital para registo, consulta e gestão de informação sobre plantas decorativas.",
   "start_url": "./index.html",
   "display": "standalone",
