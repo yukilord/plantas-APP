@@ -35,6 +35,7 @@
     let sincronizacao = Promise.resolve();
     let operacaoAutenticacao = false;
     let uidCarregado = null;
+    let perfilNovo = null; // nome e nível escolhidos no formulário de registo
     localStorage.removeItem('herbanario_users');
 
     function abrirSessao(u) {
@@ -43,6 +44,8 @@
             email: u.email,
             nivel: u.nivel || 'Iniciante'
         };
+        // false = conta nova (ex.: Google) que ainda não escolheu o nível de experiência.
+        if (u.nivelDefinido !== undefined) sessao.nivelDefinido = u.nivelDefinido;
         perfilAtual = sessao;
         localStorage.setItem(SESSAO_KEY, JSON.stringify(sessao));
         return sessao;
@@ -94,10 +97,14 @@
         const dados = snapshot.exists ? snapshot.data() : {};
         const dadosLocais = recolherDadosLocais(user.email);
         if (Array.isArray(dados.plantas)) dados.plantas = await restaurarFotos(user.uid, dados.plantas, dadosLocais.plantas);
+        const novo = perfilNovo;
+        perfilNovo = null;
         const perfil = dados.perfil || {
-            nome: user.displayName || user.email.split('@')[0],
+            nome: (novo && novo.nome) || user.displayName || user.email.split('@')[0],
             email: user.email,
-            nivel: 'Iniciante'
+            nivel: (novo && novo.nivel) || 'Iniciante',
+            // Contas criadas pelo Google pedem o nível no primeiro acesso.
+            ...(novo ? {} : { nivelDefinido: false })
         };
         abrirSessao({ ...perfil, email: user.email });
         guardarDadosLocais(user.email, snapshot.exists ? dados : dadosLocais);
@@ -189,11 +196,13 @@
     async function registar({ nome, email, password, nivel }) {
         email = email.trim().toLowerCase();
         operacaoAutenticacao = true;
+        perfilNovo = { nome: String(nome || '').trim(), nivel: NIVEIS.includes(nivel) ? nivel : 'Iniciante' };
         try {
             const credencial = await auth.createUserWithEmailAndPassword(email, password);
-            await credencial.user.updateProfile({ displayName: nome });
+            await credencial.user.updateProfile({ displayName: perfilNovo.nome || email.split('@')[0] });
             return await carregarDadosFirebase(credencial.user);
         } finally {
+            perfilNovo = null;
             operacaoAutenticacao = false;
         }
     }
@@ -207,6 +216,10 @@
         } finally {
             operacaoAutenticacao = false;
         }
+    }
+
+    async function recuperarPassword(email) {
+        await auth.sendPasswordResetEmail(email.trim().toLowerCase());
     }
 
     // O login Google usa uma janela popup: o redirect falha em localhost porque os
@@ -358,6 +371,72 @@
         const especie = planta.especieId && CATALOGO.find((p) => p.id === planta.especieId);
         const propria = typeof planta.foto === 'string' && !planta.foto.startsWith(MARCA_FOTO) ? planta.foto : '';
         return propria || (especie ? especie.foto : '');
+    }
+
+    // ----- Assistente de cuidados (regras simples, sem IA externa) -----
+    const semAcentos = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+    // Só aceita correspondência exata (nome comum ou científico) para não sugerir
+    // cuidados de outra planta por engano (ex.: "rosa-do-deserto" não é a "Rosa").
+    function encontrarNoCatalogo(texto) {
+        const q = semAcentos(texto);
+        if (q.length < 3) return null;
+        return CATALOGO.find((p) => semAcentos(p.nome) === q || semAcentos(p.cientifico) === q) || null;
+    }
+
+    const PERFIS_PLANTA = {
+        suculenta: { base: 14, ideal: 'muita', nivel: 'Iniciante', dica: 'Rega a fundo só quando a terra estiver completamente seca e usa substrato drenante. O excesso de água é o erro mais comum.' },
+        tropical: { base: 7, ideal: 'indireta', nivel: 'Iniciante', dica: 'Deixa secar os primeiros centímetros da terra antes de regar e evita sol direto nas folhas.' },
+        flor: { base: 4, ideal: 'muita', nivel: 'Intermédio', dica: 'Mantém o substrato ligeiramente húmido, retira as flores murchas e aduba com moderação na época de floração.' },
+        erva: { base: 3, ideal: 'muita', nivel: 'Iniciante', dica: 'Rega junto à terra, colhe as pontas para estimular novos ramos e protege do frio.' },
+        arbusto: { base: 5, ideal: 'muita', nivel: 'Intermédio', dica: 'Rega a fundo e com intervalos, poda na altura certa para a espécie e protege das geadas.' },
+        desconhecida: { base: 7, ideal: 'indireta', nivel: 'Iniciante', dica: 'Na dúvida, rega só quando a terra estiver seca ao toque, a 2-3 cm de profundidade.' }
+    };
+    const LUZ_ROTULO = { pouca: 'Sombra', indireta: 'Luz indireta', muita: 'Sol direto' };
+    const ONDE_TIPO = { interior: 'interior', varanda: 'exterior', jardim: 'jardim' };
+
+    // Devolve valores sugeridos para preencher o formulário. É uma estimativa por regras,
+    // não um diagnóstico: confirma sempre o nome da espécie e observa a planta.
+    function assistenteCuidados({ perfil = 'desconhecida', onde = 'interior', luz = 'indireta', drenagem = 'sim', mes = new Date().getMonth() } = {}) {
+        const base = PERFIS_PLANTA[perfil] || PERFIS_PLANTA.desconhecida;
+        const avisos = [];
+        let dias = base.base;
+        dias *= luz === 'muita' ? 0.8 : luz === 'pouca' ? 1.3 : 1;
+        dias *= onde === 'interior' ? 1 : 0.85;
+        dias *= mes >= 5 && mes <= 7 ? 0.8 : (mes === 11 || mes <= 1) ? 1.3 : 1;
+        if (drenagem === 'nao') {
+            dias *= 1.3;
+            avisos.push('Sem furos no vaso a água acumula-se e apodrece as raízes: passa a planta para um vaso com furos ou usa um vaso exterior com cuidado.');
+        }
+        if (base.ideal === 'muita' && luz === 'pouca') {
+            avisos.push('Esta planta costuma precisar de muita luz: tenta aproximá-la de uma janela luminosa ou de um local soalheiro.');
+        } else if (perfil === 'suculenta' && luz === 'indireta') {
+            avisos.push('Cactos e suculentas preferem sol direto: quanto mais luz, mais compacta e saudável fica.');
+        } else if (base.ideal === 'indireta' && luz === 'muita') {
+            avisos.push('Sol direto forte pode queimar as folhas: prefere luz indireta ou filtra o sol com uma cortina.');
+        }
+        if (onde !== 'interior' && perfil === 'tropical') avisos.push('Plantas tropicais não gostam de frio: no inverno recolhe-as para dentro de casa.');
+        if (perfil === 'desconhecida') avisos.push('Como não sabes o que é, procura o nome da espécie (por exemplo, com uma foto numa app de identificação) e confirma estes valores.');
+        return {
+            intervaloRega: Math.min(30, Math.max(1, Math.round(dias))),
+            luz: LUZ_ROTULO[luz] || 'Luz indireta',
+            tipo: ONDE_TIPO[onde] || 'interior',
+            nivel: base.nivel,
+            dicas: [base.dica, ...avisos].join(' '),
+            avisos
+        };
+    }
+
+    // Texto de rega para o cartão de cuidados, ajustado a cada planta.
+    function instrucaoRega(p) {
+        const dias = parseInt(p.intervaloRega) || 7;
+        const quantidade = dias >= 12
+            ? 'Regar pouco e só com a terra completamente seca; esvaziar o prato.'
+            : dias <= 3
+                ? 'Manter a terra ligeiramente húmida, regando um pouco de cada vez.'
+                : 'Regar lentamente até a água começar a sair pelos furos do vaso; esvaziar o prato.';
+        const luz = p.luz && p.luz !== '—' ? ` Luz: ${p.luz}.` : '';
+        return `${quantidade}${luz}${p.dicas ? ' ' + p.dicas : ''}`;
     }
 
     function colecaoTodos() {
@@ -561,9 +640,10 @@
         $, uid, hojeISO, adicionarDias, diasAte, esc, opt,
         NIVEIS, TIPOS,
         inicializar: () => inicializacao,
-        registar, login, loginGoogle, getSessao, logout, atualizarPerfil,
+        registar, login, loginGoogle, recuperarPassword, getSessao, logout, atualizarPerfil,
         getCatalogo, getFoto, getColecao, adicionarAColecao, guardarPlanta,
         eliminarPlanta, marcarRega, reagendarRega, precisaRegaHoje, filtrarCatalogo, diagnosticar,
+        assistenteCuidados, encontrarNoCatalogo, instrucaoRega,
         getLembretes, adicionarLembrete, eliminarLembrete
     };
 

@@ -1,4 +1,4 @@
-const CACHE = 'herbanario-v28';
+const CACHE = 'herbanario-v29';
 
 const ASSETS = [
   './',

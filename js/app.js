@@ -70,7 +70,11 @@
         'auth/too-many-requests': 'Demasiadas tentativas. Espera um pouco e tenta outra vez.',
         'auth/network-request-failed': 'Sem ligação à internet. Verifica a ligação e tenta novamente.',
         'auth/unauthorized-domain': 'Este domínio não está autorizado nas definições do Firebase Authentication.',
-        'auth/account-exists-with-different-credential': 'Já existe uma conta com este email. Entra primeiro pelo método original.'
+        'auth/missing-password': 'Escreve a palavra-passe.',
+    'auth/missing-email': 'Escreve o teu email.',
+    'auth/user-disabled': 'Esta conta foi desativada.',
+    'auth/popup-blocked': 'O browser bloqueou a janela do Google. Permite popups para este site e tenta outra vez.',
+    'auth/account-exists-with-different-credential': 'Já existe uma conta com este email. Entra primeiro pelo método original.'
     };
     const mensagemAuth = (erro, alternativa) => MENSAGENS_AUTH[erro && erro.code] || (erro && erro.message) || alternativa;
 
@@ -98,20 +102,28 @@
         if (user) {
             utilizadorAtual = user;
             window.navegar('hoje');
+            if (user.nivelDefinido === false) abrirEscolhaNivel();
         } else {
             abrirAuth('login');
         }
     }
 
+    const DESCRICAO_NIVEL = {
+        'Iniciante': 'Plantas fáceis, que perdoam esquecimentos.',
+        'Intermédio': 'Já sei o básico e quero mais variedade.',
+        'Avançado': 'Gosto de desafios e de plantas exigentes.'
+    };
+
     function abrirAuth(modo) {
         const r = modo === 'register';
-        painel(`<h2 class="sn">${r ? 'Criar conta' : 'Entrar no Herbanário'}</h2>
+        painel(`<h2 class="sn">${r ? 'Criar conta' : 'Bem-vindo ao Herbanário'}</h2>
+        <p class="dc auth-intro">${r ? 'Guarda as tuas plantas e as regas e acede-lhes em qualquer dispositivo.' : 'Entra para veres as tuas plantas e as regas de hoje.'}</p>
         <div class="chips auth-switch"><button type="button" class="chip ${r ? '' : 'on'}" onclick="alternarAuth('login')">Entrar</button><button type="button" class="chip ${r ? 'on' : ''}" onclick="alternarAuth('register')">Registar</button></div>
         <form class="auth-form" onsubmit="submeterAuth(event,'${modo}')">
-            <label class="f">Email<input id="a1" type="email" required placeholder="exemplo@email.com" autocomplete="email"></label>
-            <label class="f">Palavra-passe<input id="a2" type="password" required placeholder="••••••••" autocomplete="${r ? 'new' : 'current'}-password"></label>
-            ${r ? `<label class="f">Nome<input id="a3" placeholder="O teu nome" autocomplete="name"></label>
-            <label class="f">Nível de experiência<select id="a4">${opt(NIVEIS)}</select></label>` : ''}
+            ${r ? '<label class="f">Nome<input id="a3" placeholder="Como te chamas?" autocomplete="name" maxlength="40"></label>' : ''}
+            <label class="f">Email<input id="a1" type="email" required placeholder="exemplo@email.com" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false"></label>
+            <label class="f">Palavra-passe<span class="pw"><input id="a2" type="password" required placeholder="••••••••" autocomplete="${r ? 'new' : 'current'}-password"><button type="button" class="pw-ver" onclick="verPassword(this)" aria-pressed="false">Mostrar</button></span>${r ? '<small class="nota-campo">Mínimo de 6 caracteres.</small>' : ''}</label>
+            ${r ? `<label class="f">Nível de experiência<select id="a4">${opt(NIVEIS)}</select><small class="nota-campo">Usamos o nível para sugerir plantas adequadas. Podes alterá-lo no perfil.</small></label>` : '<button type="button" class="auth-link" onclick="abrirRecuperar()">Esqueceste a palavra-passe?</button>'}
             <p class="err" id="ae" role="alert"></p>
             <button type="submit" class="big auth-submit">${r ? 'Criar conta' : 'Entrar'}</button>
         </form>`, true);
@@ -122,9 +134,67 @@
                 <span>Continuar com Google</span>
             </button>
         `);
+        const primeiro = $(r ? 'a3' : 'a1');
+        if (primeiro && window.innerWidth > 700) primeiro.focus();
     }
 
     window.alternarAuth = (modo) => abrirAuth(modo);
+
+    window.verPassword = (botao) => {
+        const campo = botao.previousElementSibling;
+        const visivel = campo.type === 'password';
+        campo.type = visivel ? 'text' : 'password';
+        botao.textContent = visivel ? 'Esconder' : 'Mostrar';
+        botao.setAttribute('aria-pressed', String(visivel));
+    };
+
+    window.abrirRecuperar = () => {
+        const campo = $('a1');
+        const email = campo ? campo.value.trim() : '';
+        painel(`<h2 class="sn">Recuperar palavra-passe</h2>
+        <p class="dc">Escreve o email da tua conta e enviamos um link para criares uma palavra-passe nova.</p>
+        <form class="auth-form" onsubmit="enviarRecuperacao(event)">
+            <label class="f">Email<input id="r1" type="email" required value="${esc(email)}" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false"></label>
+            <p class="err" id="ae" role="alert"></p>
+            <p class="ok-msg" id="ao" role="status"></p>
+            <button type="submit" class="big auth-submit">Enviar link</button>
+        </form>
+        <button type="button" class="big s" onclick="alternarAuth('login')">Voltar a entrar</button>`, true);
+    };
+
+    window.enviarRecuperacao = async (e) => {
+        e.preventDefault();
+        const botao = $('pn').querySelector('form button[type="submit"]');
+        $('ae').textContent = '';
+        $('ao').textContent = '';
+        botao.disabled = true;
+        try {
+            await api.recuperarPassword($('r1').value);
+            $('ao').textContent = 'Se existir uma conta com este email, enviámos o link. Vê também a pasta de spam.';
+        } catch (erro) {
+            $('ae').textContent = mensagemAuth(erro, 'Não foi possível enviar o email. Tenta novamente.');
+        }
+        botao.disabled = false;
+    };
+
+    // Contas novas (ex.: Google) escolhem o nível uma vez, no primeiro acesso.
+    function abrirEscolhaNivel() {
+        painel(`<h2 class="sn">Qual é o teu nível?</h2>
+        <p class="dc">Usamos o nível para sugerir plantas adequadas. Podes alterá-lo mais tarde no perfil.</p>
+        ${NIVEIS.map((n) => `<button type="button" class="big s opcao-nivel" onclick="definirNivel('${n}')"><b>${n}</b><small>${DESCRICAO_NIVEL[n]}</small></button>`).join('')}`, true);
+    }
+
+    window.definirNivel = (nivel) => {
+        utilizadorAtual = api.atualizarPerfil(utilizadorAtual.email, { nivel, nivelDefinido: true });
+        fecharPainel();
+        desenhar();
+    };
+
+    function depoisDeEntrar() {
+        fecharPainel();
+        window.navegar('hoje');
+        if (utilizadorAtual && utilizadorAtual.nivelDefinido === false) abrirEscolhaNivel();
+    }
 
     async function entrarComFornecedor(iniciarSessao, seletor, nomeFornecedor) {
         const botao = $('pn').querySelector(seletor);
@@ -135,8 +205,7 @@
             const utilizador = await iniciarSessao();
             if (!utilizador) return;
             utilizadorAtual = utilizador;
-            fecharPainel();
-            window.navegar('hoje');
+            depoisDeEntrar();
         } catch (erro) {
             if (erro && (erro.code === 'auth/popup-closed-by-user' || erro.code === 'auth/cancelled-popup-request')) {
                 if (botao) botao.disabled = false;
@@ -155,8 +224,16 @@
     window.submeterAuth = async (e, modo) => {
         e.preventDefault();
         const email = $('a1').value.trim(), password = $('a2').value;
-        const botao = $('pn').querySelector('form button[type="submit"], form button.big');
-        if (botao) botao.disabled = true;
+        const botao = $('pn').querySelector('form button[type="submit"]');
+        const mensagem = $('ae');
+        if (mensagem) mensagem.textContent = '';
+        if (modo === 'register' && password.length < 6) {
+            if (mensagem) mensagem.textContent = MENSAGENS_AUTH['auth/weak-password'];
+            $('a2').focus();
+            return;
+        }
+        const rotulo = botao ? botao.textContent : '';
+        if (botao) { botao.disabled = true; botao.textContent = modo === 'register' ? 'A criar conta…' : 'A entrar…'; }
         try {
             if (modo === 'register') {
                 const nome = $('a3').value.trim() || email.split('@')[0];
@@ -166,13 +243,11 @@
                 utilizadorAtual = await api.login(email, password);
             }
         } catch (erro) {
-            const mensagem = $('ae');
             if (mensagem) mensagem.textContent = mensagemAuth(erro, 'Não foi possível autenticar. Tenta novamente.');
-            if (botao) botao.disabled = false;
+            if (botao) { botao.disabled = false; botao.textContent = rotulo; }
             return;
         }
-        fecharPainel();
-        window.navegar('hoje');
+        depoisDeEntrar();
     };
 
     window.logout = async () => {
@@ -224,20 +299,26 @@
         });
     }
 
-    function escreverLinhas(contexto, texto, x, y, largura, altura) {
-        const palavras = texto.split(/\s+/);
+    function escreverLinhas(contexto, texto, x, y, largura, altura, maxLinhas = 4) {
+        const linhas = [];
         let linha = '';
-        for (const palavra of palavras) {
+        for (const palavra of texto.split(/\s+/)) {
             const tentativa = linha ? `${linha} ${palavra}` : palavra;
             if (contexto.measureText(tentativa).width > largura && linha) {
-                contexto.fillText(linha, x, y);
-                y += altura;
+                linhas.push(linha);
                 linha = palavra;
             } else {
                 linha = tentativa;
             }
         }
-        if (linha) contexto.fillText(linha, x, y);
+        if (linha) linhas.push(linha);
+        if (linhas.length > maxLinhas) {
+            linhas.length = maxLinhas;
+            let ultima = linhas[maxLinhas - 1];
+            while (ultima.length > 1 && contexto.measureText(ultima + '…').width > largura) ultima = ultima.slice(0, -1);
+            linhas[maxLinhas - 1] = ultima.trimEnd() + '…';
+        }
+        linhas.forEach((texto, i) => contexto.fillText(texto, x, y + i * altura));
     }
 
     async function criarImagemCartao(plantas) {
@@ -282,13 +363,20 @@
                 contexto.drawImage(foto, 56 + (210 - fotoLargura) / 2, y + 40 + (210 - fotoAltura) / 2, fotoLargura, fotoAltura);
                 contexto.restore();
             } else {
-                contexto.fillStyle = '#dce9dc';
+                // Sem fotografia: quadrado colorido com a inicial da planta.
+                const matiz = Number.isFinite(+planta.hue) ? +planta.hue : 140;
+                const gradiente = contexto.createLinearGradient(56, y + 40, 266, y + 250);
+                gradiente.addColorStop(0, `hsl(${matiz} 55% 66%)`);
+                gradiente.addColorStop(1, `hsl(${matiz} 45% 42%)`);
+                contexto.fillStyle = gradiente;
                 contexto.beginPath();
                 contexto.roundRect(56, y + 40, 210, 210, 20);
                 contexto.fill();
-                contexto.fillStyle = '#426b55';
-                contexto.font = 'bold 20px Arial';
-                contexto.fillText('Foto indisponível', 76, y + 150);
+                contexto.fillStyle = 'rgba(255,255,255,.92)';
+                contexto.font = 'bold 110px Georgia';
+                contexto.textAlign = 'center';
+                contexto.fillText((planta.nome || '?').charAt(0).toUpperCase(), 161, y + 175);
+                contexto.textAlign = 'left';
             }
 
             const x = 306, textoLargura = 830;
@@ -303,7 +391,7 @@
             contexto.fillText(`Próxima rega: ${data}  •  A cada ${planta.intervaloRega || 7} dias`, x, y + 108);
             contexto.font = '20px Arial';
             contexto.fillStyle = '#30483a';
-            escreverLinhas(contexto, 'Quantidade: regar lentamente até a água começar a sair pelos furos do vaso; esvaziar o prato. Em cactos e suculentas, usar pouca água e deixar a terra secar completamente.', x, y + 150, textoLargura, 29);
+            escreverLinhas(contexto, api.instrucaoRega(planta), x, y + 150, textoLargura, 29, 4);
         });
 
         return new Promise((resolve, reject) => {
@@ -423,7 +511,7 @@
             const l = minhas();
             return cab('Instruções prontas para partilhar antes das férias.', 'Cuidados das plantas') +
                 (l.length
-                    ? `<p class="dc">O cartão inclui a fotografia, a próxima data de rega, o intervalo e instruções sobre a quantidade de água.</p>
+                    ? `<p class="dc">O cartão inclui a fotografia, a próxima data de rega, o intervalo e instruções de rega e luz adaptadas a cada planta.</p>
                         <div class="cartao-lista">${l.map((x) => `<div class="it">${visual(x.p, 'eb')}<div class="in"><b>${esc(x.p.nome)}</b><small>Próxima rega: ${esc(x.t)}</small></div></div>`).join('')}</div>
                         <p class="err" id="cartao-erro" role="alert"></p>
                         <button class="big" id="gerar-cartao" onclick="gerarCartaoCuidados()">Criar e partilhar imagem</button>
@@ -729,24 +817,94 @@
         });
     }
 
-    function formulario(p = {}) {
-        imagemSelecionada = null;
+    // Dados do formulário guardados enquanto o assistente de cuidados está aberto.
+    let rascunhoPlanta = null;
+    let sugestaoAssistente = null;
+    const LUZES = ['Sombra', 'Luz indireta', 'Meia-sombra', 'Luz forte', 'Sol filtrado', 'Sol direto'];
+
+    function lerFormulario() {
+        const v = (id) => ($(id) ? $(id).value : '');
+        return {
+            nome: v('n2').trim(), cientifico: v('n3').trim(), tipo: v('n4'), nivel: v('n5'),
+            intervaloRega: parseInt(v('n6')) || 7, luz: v('n9').trim(), dicas: v('n7').trim()
+        };
+    }
+
+    function formulario(p = {}, manterImagem = false) {
+        if (!manterImagem) imagemSelecionada = null;
         const foto = api.getFoto(p);
-        painel(`<h2 class="sn">${p.id ? 'Editar planta' : 'Nova planta'}</h2>
+        const editar = !!p.id;
+        painel(`<h2 class="sn">${editar ? 'Editar planta' : 'Nova planta'}</h2>
+        ${editar ? '' : `<button type="button" class="assist-btn" onclick="abrirAssistente()"><b>Não sabes como cuidar desta planta?</b><small>Responde a 4 perguntas e sugerimos a rega, a luz e as dicas.</small></button>`}
         <label class="f">Nome comum<input id="n2" value="${esc(p.nome || '')}"></label>
-        <label class="f">Nome científico<input id="n3" value="${esc(p.cientifico || '')}"></label>
+        <label class="f">Nome científico<input id="n3" value="${esc(p.cientifico && p.cientifico !== '—' ? p.cientifico : '')}"></label>
         <div class="two"><label class="f">Tipo<select id="n4">${opt(TIPOS, p.tipo)}</select></label>
-        <label class="f">Nível<select id="n5">${opt(NIVEIS, p.nivel)}</select></label></div>
-        <label class="f">Regar a cada (dias)<input id="n6" type="number" min="1" value="${p.intervaloRega || 7}"></label>
-        <label class="f">Dicas<textarea id="n7" rows="2">${esc(p.dicas || '')}</textarea></label>
+        <label class="f">Nível<select id="n5" ${editar ? 'disabled' : ''}>${opt(NIVEIS, p.nivel)}</select>${editar ? '<small class="nota-campo">O nível não pode ser alterado.</small>' : ''}</label></div>
+        <div class="two"><label class="f">Regar a cada (dias)<input id="n6" type="number" min="1" value="${p.intervaloRega || 7}"></label>
+        <label class="f">Luz<input id="n9" list="luzes" value="${esc(p.luz && p.luz !== '—' ? p.luz : '')}" placeholder="Ex.: Luz indireta"><datalist id="luzes">${LUZES.map((l) => `<option value="${l}">`).join('')}</datalist></label></div>
+        <label class="f">Dicas<textarea id="n7" rows="4">${esc(p.dicas || '')}</textarea></label>
         <label class="f">Fotografia<input id="n8" type="file" accept="image/*" onchange="preverImagemPlanta(this)"></label>
         <div class="foto-preview" id="foto-preview">${foto ? `<img src="${esc(foto)}" alt="Pré-visualização da planta">` : '<span>Sem fotografia selecionada</span>'}</div>
         <p class="err" id="planta-erro" role="alert"></p>
         <button class="big" id="guardar-planta" onclick="guardarFormPlanta('${p.id || ''}')">Guardar planta</button>
         <button class="big s" onclick="fecharPainel()">Cancelar</button>`);
+        if (manterImagem && imagemSelecionada) {
+            imagemSelecionada.then((dataUrl) => {
+                const preview = $('foto-preview');
+                if (!preview) return;
+                const imagem = document.createElement('img');
+                imagem.alt = 'Pré-visualização da planta';
+                imagem.src = dataUrl;
+                preview.replaceChildren(imagem);
+            }).catch(() => {});
+        }
     }
 
-    window.novaPlanta = () => { fan(0); formulario(); };
+    // ----- Assistente de cuidados para plantas desconhecidas -----
+    window.abrirAssistente = () => {
+        if ($('n2')) rascunhoPlanta = lerFormulario();
+        const r = rascunhoPlanta || {};
+        const parecida = api.encontrarNoCatalogo(r.nome) || api.encontrarNoCatalogo(r.cientifico);
+        painel(`<h2 class="sn">Assistente de cuidados</h2>
+        <p class="dc">Responde a quatro perguntas e sugerimos a rega, a luz e as dicas. É uma orientação geral baseada em regras simples: não identifica a espécie.</p>
+        ${parecida ? `<section class="info-planta"><span class="k">Esta planta já existe no Descobrir</span><p><b>${esc(parecida.nome)}</b> tem um guia de cultivo completo.</p><button type="button" class="big s" onclick="abrirEspecie('${parecida.id}')">Ver ${esc(parecida.nome)}</button></section>` : ''}
+        <form class="assist-form" onsubmit="event.preventDefault();resultadoAssistente()">
+            <label class="f">1. Que tipo de planta é?<select id="as-perfil">${opt({ desconhecida: 'Não sei', suculenta: 'Cacto ou suculenta (folhas ou caule carnudos)', tropical: 'Planta de folhagem, de interior', flor: 'Planta com flores', erva: 'Erva aromática ou de horta', arbusto: 'Arbusto ou árvore' })}</select></label>
+            <label class="f">2. Onde vai ficar?<select id="as-onde">${opt({ interior: 'Dentro de casa', varanda: 'Varanda ou terraço', jardim: 'Jardim ou terra' })}</select></label>
+            <label class="f">3. Quanta luz recebe?<select id="as-luz">${opt({ pouca: 'Pouca luz (longe da janela)', indireta: 'Luz indireta (perto de uma janela)', muita: 'Muita luz ou sol direto' }, 'indireta')}</select></label>
+            <label class="f">4. O vaso tem furos de drenagem?<select id="as-dren">${opt({ sim: 'Sim', nao: 'Não' })}</select></label>
+            <button class="big" type="submit">Ver sugestão</button>
+            <button type="button" class="big s" onclick="voltarFormulario()">Voltar</button>
+        </form>`);
+    };
+
+    window.voltarFormulario = () => formulario(rascunhoPlanta || {}, true);
+
+    window.resultadoAssistente = () => {
+        const r = api.assistenteCuidados({
+            perfil: $('as-perfil').value, onde: $('as-onde').value, luz: $('as-luz').value, drenagem: $('as-dren').value
+        });
+        sugestaoAssistente = r;
+        painel(`<h2 class="sn">Sugestão de cuidados</h2>
+        <div class="ft"><div>Rega<b>A cada ${r.intervaloRega} dias</b></div><div>Luz<b>${esc(r.luz)}</b></div><div>Tipo<b>${TIPOS[r.tipo] || '—'}</b></div><div>Nível<b>${esc(r.nivel)}</b></div></div>
+        <section class="info-planta"><span class="k">Dicas</span><p>${esc(r.dicas)}</p></section>
+        <p class="diagnostico-nota">Orientação geral. Antes de regar, confirma com o dedo que a terra já secou; se ainda estiver húmida, espera mais um ou dois dias. Podes ajustar tudo no formulário.</p>
+        <button class="big" onclick="usarSugestao()">Usar estes cuidados</button>
+        <button class="big s" onclick="abrirAssistente()">Refazer</button>`);
+    };
+
+    window.usarSugestao = () => {
+        const r = sugestaoAssistente;
+        if (!r) return window.voltarFormulario();
+        const antes = rascunhoPlanta || {};
+        formulario({
+            ...antes,
+            tipo: r.tipo, nivel: r.nivel, intervaloRega: r.intervaloRega, luz: r.luz,
+            dicas: antes.dicas ? `${antes.dicas}\n${r.dicas}` : r.dicas
+        }, true);
+    };
+
+    window.novaPlanta = () => { fan(0); rascunhoPlanta = null; formulario(); };
     window.editarPlanta = (id) => formulario(daColecao(id));
 
     window.preverImagemPlanta = (input) => {
@@ -782,8 +940,10 @@
             nome,
             cientifico: $('n3').value.trim() || '—',
             tipo: $('n4').value,
-            nivel: $('n5').value,
+            // O nível de uma planta já guardada não pode ser alterado.
+            nivel: (anterior && anterior.nivel) || $('n5').value,
             intervaloRega: Math.max(1, parseInt($('n6').value) || 7),
+            luz: $('n9').value.trim() || (anterior && anterior.luz) || '—',
             dicas: $('n7').value.trim()
         };
         // Se o intervalo mudou, a próxima rega passa a contar a partir da última rega.

@@ -199,3 +199,23 @@
     .func-card:hover, .it:hover { border-color: var(--pr2); }
     .cd:hover:not(.sel) { background: var(--bg); }
 }
+
+/* Login melhorado */
+.auth-intro { margin-top: 4px; }
+.pw { position: relative; display: block; }
+.pw input { padding-right: 86px; }
+.pw-ver { position: absolute; top: 4px; right: 4px; bottom: 0; height: 40px; margin: auto 0; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: var(--pr2); font-size: 13px; font-weight: 700; }
+.nota-campo { display: block; margin-top: 5px; color: var(--mu); font-size: 12px; font-weight: 400; line-height: 1.4; }
+.auth-link { display: block; margin: 2px 0 6px auto; padding: 6px 2px; border: 0; background: none; color: var(--pr2); font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.ok-msg { color: var(--pr2); font-size: 13px; font-weight: 700; min-height: 18px; margin: 6px 0; }
+.opcao-nivel { text-align: left; border: 1px solid var(--ln); }
+.opcao-nivel b, .opcao-nivel small { display: block; }
+.opcao-nivel small { margin-top: 3px; font-weight: 400; font-size: 13px; color: var(--mu); }
+
+/* Assistente de cuidados */
+.assist-btn { display: block; width: 100%; margin: 10px 0 6px; padding: 14px 16px; border: 1px dashed var(--pr2); border-radius: 18px; background: rgba(19, 138, 103, .1); text-align: left; color: var(--ink); }
+.assist-btn b, .assist-btn small { display: block; }
+.assist-btn b { font-size: 14px; color: var(--pr2); }
+.assist-btn small { margin-top: 3px; color: var(--mu); font-size: 12.5px; line-height: 1.4; }
+.assist-form .f { color: var(--ink); font-size: 14px; font-weight: 700; }
+.f select:disabled { opacity: .7; cursor: not-allowed; }

@@ -6,6 +6,24 @@ Inclui fichas de cultivo detalhadas, lembretes pessoais de texto livre, um
 diagnóstico orientativo por sintomas baseado em regras simples e um cartão de
 cuidados para guardar como imagem ou partilhar.
 
+Também inclui um assistente de cuidados: ao criar uma planta que o utilizador
+não conhece, responde a quatro perguntas (tipo de planta, local, luz e
+drenagem) e a app sugere a frequência de rega, a luz, o tipo, o nível e dicas.
+Funciona por regras simples, sem serviços de IA externos: é uma orientação geral
+e não identifica a espécie.
+
+## Notas de utilização
+
+- O nível de uma planta (Iniciante, Intermédio ou Avançado) é definido ao
+  criá-la e não pode ser alterado ao editá-la.
+- O nível do utilizador escolhe-se no registo (ou no primeiro acesso com
+  Google) e pode ser alterado no perfil.
+- O login permite mostrar a palavra-passe e recuperá-la por email.
+- O tema pode ser Automático, Claro ou Escuro (no perfil).
+- Ao publicar no GitHub Pages, adiciona o domínio (por exemplo
+  `yukilord.github.io`) em **Authentication → Settings → Authorized domains**,
+  senão o login Google falha.
+
 ## Abrir o site
 
 No Windows, abre uma janela do PowerShell na pasta do projeto e executa:
