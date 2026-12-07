@@ -19,6 +19,11 @@ e não identifica a espécie.
 - O nível do utilizador escolhe-se no registo (ou no primeiro acesso com
   Google) e pode ser alterado no perfil.
 - O login permite mostrar a palavra-passe e recuperá-la por email.
+- Na coleção podes pesquisar plantas (sem distinguir acentos) e ordenar por
+  próxima rega, nome ou nível.
+- No perfil, **Cópia de segurança** guarda as plantas e os lembretes num
+  ficheiro JSON e permite importá-lo (junta ao que já existe, sem duplicar).
+  As fotografias não vão no ficheiro.
 - O tema pode ser Automático, Claro ou Escuro (no perfil).
 - Ao publicar no GitHub Pages, adiciona o domínio (por exemplo
   `yukilord.github.io`) em **Authentication → Settings → Authorized domains**,

@@ -486,6 +486,58 @@
         gravarColecao(email, lista);
     }
 
+    // Cópia de segurança: plantas e lembretes da conta num ficheiro JSON.
+    // As fotografias não vão no ficheiro (ficam guardadas na conta).
+    function exportarDados(email) {
+        const plantas = getColecao(email).map((p) => {
+            const c = { ...p };
+            if (typeof c.foto === 'string' && c.foto.startsWith('data:image/')) delete c.foto;
+            return c;
+        });
+        return { app: 'herbanario', versao: 1, exportadoEm: new Date().toISOString(), plantas, lembretes: getLembretes(email) };
+    }
+
+    // Junta (não apaga) o conteúdo do ficheiro ao que já existe. Ignora entradas inválidas.
+    function importarDados(email, dados) {
+        if (!dados || dados.app !== 'herbanario' || !Array.isArray(dados.plantas)) {
+            throw new Error('Este ficheiro não é uma cópia de segurança do Herbanário.');
+        }
+        const texto = (v, max) => String(v == null ? '' : v).slice(0, max);
+        const lista = getColecao(email);
+        const ids = new Set(lista.map((p) => p.id));
+        let novas = 0;
+        dados.plantas.slice(0, 500).forEach((x) => {
+            if (!x || typeof x !== 'object' || !x.nome || ids.has(x.id)) return;
+            const intervalo = Math.min(365, Math.max(1, parseInt(x.intervaloRega, 10) || 7));
+            lista.push({
+                ...x,
+                id: typeof x.id === 'string' && x.id ? x.id.slice(0, 40) : uid(),
+                nome: texto(x.nome, 60), cientifico: texto(x.cientifico, 80), dicas: texto(x.dicas, 600),
+                luz: texto(x.luz || '—', 40), nivel: NIVEIS.includes(x.nivel) ? x.nivel : 'Iniciante',
+                intervaloRega: intervalo,
+                proximaRega: /^\d{4}-\d{2}-\d{2}$/.test(x.proximaRega) ? x.proximaRega : adicionarDias(hojeISO(), intervalo)
+            });
+            novas++;
+        });
+        if (novas) gravarColecao(email, lista);
+        let dadosL;
+        try { dadosL = JSON.parse(localStorage.getItem(LEMBRETES_KEY) || '{}'); } catch { dadosL = {}; }
+        const atuais = Array.isArray(dadosL[email]) ? dadosL[email] : [];
+        const idsL = new Set(atuais.map((l) => l.id));
+        let lembretesNovos = 0;
+        (Array.isArray(dados.lembretes) ? dados.lembretes : []).slice(0, 500).forEach((l) => {
+            if (!l || !l.texto || idsL.has(l.id)) return;
+            atuais.push({ id: typeof l.id === 'string' && l.id ? l.id.slice(0, 40) : uid(), texto: texto(l.texto, 500), data: /^\d{4}-/.test(l.data) ? l.data : new Date().toISOString() });
+            lembretesNovos++;
+        });
+        if (lembretesNovos) {
+            dadosL[email] = atuais;
+            localStorage.setItem(LEMBRETES_KEY, JSON.stringify(dadosL));
+            agendarSincronizacao(email);
+        }
+        return { plantas: novas, lembretes: lembretesNovos };
+    }
+
     function getLembretes(email) {
         try {
             const dados = JSON.parse(localStorage.getItem(LEMBRETES_KEY) || '{}');
@@ -641,6 +693,7 @@
         NIVEIS, TIPOS,
         inicializar: () => inicializacao,
         registar, login, loginGoogle, recuperarPassword, getSessao, logout, atualizarPerfil,
+        exportarDados, importarDados,
         getCatalogo, getFoto, getColecao, adicionarAColecao, guardarPlanta,
         eliminarPlanta, marcarRega, reagendarRega, precisaRegaHoje, filtrarCatalogo, diagnosticar,
         assistenteCuidados, encontrarNoCatalogo, instrucaoRega,

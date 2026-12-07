@@ -8,7 +8,7 @@
     let utilizadorAtual = null;
     let ecra = 'hoje';
     let bloqueado = false;
-    const F = { n: 'Todos' };
+    const F = { n: 'Todos', q: '', o: 'rega' };
     let mesOffset = 0;   // 0 = mês atual no calendário de regas
     let diaSel = null;   // dia escolhido no calendário (ISO)
 
@@ -32,8 +32,9 @@
         }
     }
 
-    const painel = (html, trancar = false) => {
+    const painel = (html, trancar = false, classe = '') => {
         bloqueado = trancar;
+        $('pn').className = 'pn' + (classe ? ' ' + classe : '');
         $('pn').innerHTML = '<div class="grab"></div>' + html;
         $('sh').classList.add('o');
     };
@@ -114,10 +115,19 @@
         'Avançado': 'Gosto de desafios e de plantas exigentes.'
     };
 
+    const FOLHAS = `<svg class="auth-folhas" viewBox="0 0 200 120" aria-hidden="true">
+        <path d="M100 118V58" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".9"/>
+        <path d="M100 74C100 44 78 28 48 30c0 30 22 48 52 44z" fill="#fff" opacity=".92"/>
+        <path d="M100 62C100 34 122 18 152 20c0 30-22 46-52 42z" fill="#fff" opacity=".75"/>
+        <path d="M100 96C100 76 86 66 66 68c0 20 14 30 34 28z" fill="#fff" opacity=".6"/>
+        <path d="M100 90c0-18 12-28 32-26 0 18-12 28-32 26z" fill="#fff" opacity=".5"/>
+    </svg>`;
+
     function abrirAuth(modo) {
         const r = modo === 'register';
-        painel(`<h2 class="sn">${r ? 'Criar conta' : 'Bem-vindo ao Herbanário'}</h2>
-        <p class="dc auth-intro">${r ? 'Guarda as tuas plantas e as regas e acede-lhes em qualquer dispositivo.' : 'Entra para veres as tuas plantas e as regas de hoje.'}</p>
+        painel(`<div class="auth-banner">${FOLHAS}<span class="auth-marca">Herbanário</span>
+            <p>${r ? 'Cria a tua conta e começa o teu jardim.' : 'As tuas plantas, sempre regadas a horas.'}</p></div>
+        <div class="auth-corpo">
         <div class="chips auth-switch"><button type="button" class="chip ${r ? '' : 'on'}" onclick="alternarAuth('login')">Entrar</button><button type="button" class="chip ${r ? 'on' : ''}" onclick="alternarAuth('register')">Registar</button></div>
         <form class="auth-form" onsubmit="submeterAuth(event,'${modo}')">
             ${r ? '<label class="f">Nome<input id="a3" placeholder="Como te chamas?" autocomplete="name" maxlength="40"></label>' : ''}
@@ -126,14 +136,14 @@
             ${r ? `<label class="f">Nível de experiência<select id="a4">${opt(NIVEIS)}</select><small class="nota-campo">Usamos o nível para sugerir plantas adequadas. Podes alterá-lo no perfil.</small></label>` : '<button type="button" class="auth-link" onclick="abrirRecuperar()">Esqueceste a palavra-passe?</button>'}
             <p class="err" id="ae" role="alert"></p>
             <button type="submit" class="big auth-submit">${r ? 'Criar conta' : 'Entrar'}</button>
-        </form>`, true);
-        $('pn').insertAdjacentHTML('beforeend', `
-            <div class="auth-separador">ou</div>
-            <button type="button" class="big auth-google" onclick="entrarComGoogle()">
-                <img src="assets/google-g-logo.png" alt="" width="20" height="20">
-                <span>Continuar com Google</span>
-            </button>
-        `);
+        </form>
+        <div class="auth-separador">ou</div>
+        <button type="button" class="big auth-google" onclick="entrarComGoogle()">
+            <img src="assets/google-g-logo.png" alt="" width="20" height="20">
+            <span>Continuar com Google</span>
+        </button>
+        <ul class="auth-vantagens"><li>Lembretes de rega</li><li>Assistente de cuidados</li><li>Sincronizado na nuvem</li></ul>
+        </div>`, true, 'auth-pn');
         const primeiro = $(r ? 'a3' : 'a1');
         if (primeiro && window.innerWidth > 700) primeiro.focus();
     }
@@ -277,6 +287,44 @@
     }
 
     window.filtrar = (chave, valor) => { F[chave] = valor; desenhar(); };
+
+    // Pesquisa e ordenação da coleção: só refaz a grelha, para o campo não perder o foco.
+    const semAcentos = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    function grelhaColecao() {
+        const q = semAcentos(F.q.trim());
+        const ordem = NIVEIS.reduce((m, n, i) => ({ ...m, [n]: i }), {});
+        let l = minhas().filter((x) => !q || semAcentos(x.p.nome + ' ' + x.p.cientifico).includes(q));
+        if (F.o === 'nome') l = l.slice().sort((a, b) => a.p.nome.localeCompare(b.p.nome, 'pt'));
+        else if (F.o === 'nivel') l = l.slice().sort((a, b) => (ordem[a.p.nivel] ?? 9) - (ordem[b.p.nivel] ?? 9) || a.d - b.d);
+        if (!l.length && minhas().length) return '<p class="dc col-vazio">Nenhuma planta corresponde à pesquisa.</p>';
+        return l.map((x) => cartao(x.p, 'col', x)).join('');
+    }
+    window.pesquisarColecao = (v) => { F.q = v; const g = $('col-grelha'); if (g) g.innerHTML = grelhaColecao(); };
+    window.ordenarColecao = (v) => { F.o = v; const g = $('col-grelha'); if (g) g.innerHTML = grelhaColecao(); };
+
+    window.exportarCopia = () => {
+        const dados = api.exportarDados(utilizadorAtual.email);
+        const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `herbanario-copia-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        mostrarToast('Cópia guardada');
+    };
+    window.importarCopia = async (input) => {
+        const ficheiro = input.files && input.files[0];
+        input.value = '';
+        if (!ficheiro) return;
+        try {
+            if (ficheiro.size > 5 * 1024 * 1024) throw new Error('O ficheiro é demasiado grande.');
+            const r = api.importarDados(utilizadorAtual.email, JSON.parse(await ficheiro.text()));
+            desenhar();
+            mostrarToast(r.plantas || r.lembretes ? `Importado: ${r.plantas} planta(s), ${r.lembretes} lembrete(s)` : 'Nada de novo para importar');
+        } catch (erro) {
+            mostrarToast(erro instanceof SyntaxError ? 'O ficheiro não é válido.' : (erro.message || 'Não foi possível importar.'));
+        }
+    };
 
     window.executarDiagnostico = () => {
         const resultado = api.diagnosticar({
@@ -472,8 +520,15 @@
         colecao() {
             const l = minhas();
             return cab('A tua coleção pessoal', 'As minhas plantas', `<button class="mini" style="margin-top:8px;padding:10px 14px" onclick="novaPlanta()">＋ Nova</button>`) +
-                (l.length ? '<button class="big s" onclick="navegar(\'cartao\')">Criar cartão para quem cuida</button>' : '') +
-                `<div class="g" style="margin-top:18px">${l.map((x) => cartao(x.p, 'col', x)).join('')}</div>` + (l.length ? '' : vazio);
+                (l.length ? `<div class="col-barra">
+                    <input type="search" id="col-q" class="col-pesquisa" placeholder="Pesquisar plantas…" value="${esc(F.q)}" oninput="pesquisarColecao(this.value)" aria-label="Pesquisar plantas">
+                    <select class="col-ordem" onchange="ordenarColecao(this.value)" aria-label="Ordenar">
+                        <option value="rega" ${F.o === 'rega' ? 'selected' : ''}>Próxima rega</option>
+                        <option value="nome" ${F.o === 'nome' ? 'selected' : ''}>Nome (A–Z)</option>
+                        <option value="nivel" ${F.o === 'nivel' ? 'selected' : ''}>Nível</option>
+                    </select></div>
+                    <button class="big s" onclick="navegar('cartao')">Criar cartão para quem cuida</button>` : '') +
+                `<div class="g" id="col-grelha" style="margin-top:18px">${grelhaColecao()}</div>` + (l.length ? '' : vazio);
         },
 
         diagnostico() {
@@ -622,6 +677,8 @@
             <label class="f">Nome<input value="${esc(utilizadorAtual.nome)}" onchange="guardarPerfil({nome:this.value.trim()||'Jardineiro'})"></label>
             <label class="f">Nível de experiência<select onchange="guardarPerfil({nivel:this.value})">${opt(NIVEIS, utilizadorAtual.nivel)}</select></label>
             <label class="f">Tema<select onchange="mudarTema(this.value)"><option value="">Automático</option><option value="light" ${tema === 'light' ? 'selected' : ''}>Claro</option><option value="dark" ${tema === 'dark' ? 'selected' : ''}>Escuro</option></select></label>
+            <div class="copia"><b>Cópia de segurança</b><small>Guarda as tuas plantas e lembretes num ficheiro, ou junta uma cópia anterior. As fotografias não vão no ficheiro.</small>
+                <div class="copia-bt"><button class="big s" onclick="exportarCopia()">Guardar cópia</button><label class="big s copia-imp">Importar cópia<input type="file" accept="application/json,.json" hidden onchange="importarCopia(this)"></label></div></div>
             <button class="big d" onclick="logout()">Terminar sessão</button>`;
         }
     };
